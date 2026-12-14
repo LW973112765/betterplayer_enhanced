@@ -109,96 +109,203 @@ internal class BetterPlayer(
         setupVideoPlayer(eventChannel, textureEntry, result)
     }
 
-    fun setDataSource(
-        context: Context,
-        key: String?,
-        dataSource: String?,
-        formatHint: String?,
-        result: MethodChannel.Result,
-        headers: Map<String, String>?,
-        useCache: Boolean,
-        maxCacheSize: Long,
-        maxCacheFileSize: Long,
-        overriddenDuration: Long,
-        licenseUrl: String?,
-        drmHeaders: Map<String, String>?,
-        cacheKey: String?,
-        clearKey: String?
-    ) {
-        this.key = key
-        isInitialized = false
-        val uri = Uri.parse(dataSource)
-        var dataSourceFactory: DataSource.Factory?
-        val userAgent = getUserAgent(headers)
-        if (licenseUrl != null && licenseUrl.isNotEmpty()) {
-            val httpMediaDrmCallback =
-                HttpMediaDrmCallback(licenseUrl, DefaultHttpDataSource.Factory())
-            if (drmHeaders != null) {
-                for ((drmKey, drmValue) in drmHeaders) {
-                    httpMediaDrmCallback.setKeyRequestProperty(drmKey, drmValue)
-                }
-            }
-            if (Util.SDK_INT < 18) {
-                Log.e(TAG, "Protected content not supported on API levels below 18")
-                drmSessionManager = null
-            } else {
-                val drmSchemeUuid = Util.getDrmUuid("widevine")
-                if (drmSchemeUuid != null) {
-                    drmSessionManager = DefaultDrmSessionManager.Builder()
-                        .setUuidAndExoMediaDrmProvider(
-                            drmSchemeUuid
-                        ) { uuid: UUID? ->
-                            try {
-                                val mediaDrm = FrameworkMediaDrm.newInstance(uuid!!)
-                                // Force L3.
-                                mediaDrm.setPropertyString("securityLevel", "L3")
-                                return@setUuidAndExoMediaDrmProvider mediaDrm
-                            } catch (e: UnsupportedDrmException) {
-                                return@setUuidAndExoMediaDrmProvider DummyExoMediaDrm()
-                            }
-                        }
-                        .setMultiSession(false)
-                        .build(httpMediaDrmCallback)
-                }
-            }
-        } else if (clearKey != null && clearKey.isNotEmpty()) {
-            drmSessionManager = if (Util.SDK_INT < 18) {
-                Log.e(TAG, "Protected content not supported on API levels below 18")
-                null
-            } else {
-                DefaultDrmSessionManager.Builder()
-                    .setUuidAndExoMediaDrmProvider(
-                        C.CLEARKEY_UUID,
-                        FrameworkMediaDrm.DEFAULT_PROVIDER
-                    ).build(LocalMediaDrmCallback(clearKey.toByteArray()))
-            }
-        } else {
-            drmSessionManager = null
+    // fun setDataSource(
+    //     context: Context,
+    //     key: String?,
+    //     dataSource: String?,
+    //     formatHint: String?,
+    //     result: MethodChannel.Result,
+    //     headers: Map<String, String>?,
+    //     useCache: Boolean,
+    //     maxCacheSize: Long,
+    //     maxCacheFileSize: Long,
+    //     overriddenDuration: Long,
+    //     licenseUrl: String?,
+    //     drmHeaders: Map<String, String>?,
+    //     cacheKey: String?,
+    //     clearKey: String?
+    // ) {
+    //     this.key = key
+    //     isInitialized = false
+    //     val uri = Uri.parse(dataSource)
+    //     var dataSourceFactory: DataSource.Factory?
+    //     val userAgent = getUserAgent(headers)
+    //     if (licenseUrl != null && licenseUrl.isNotEmpty()) {
+    //         val httpMediaDrmCallback =
+    //             HttpMediaDrmCallback(licenseUrl, DefaultHttpDataSource.Factory())
+    //         if (drmHeaders != null) {
+    //             for ((drmKey, drmValue) in drmHeaders) {
+    //                 httpMediaDrmCallback.setKeyRequestProperty(drmKey, drmValue)
+    //             }
+    //         }
+    //         if (Util.SDK_INT < 18) {
+    //             Log.e(TAG, "Protected content not supported on API levels below 18")
+    //             drmSessionManager = null
+    //         } else {
+    //             val drmSchemeUuid = Util.getDrmUuid("widevine")
+    //             if (drmSchemeUuid != null) {
+    //                 drmSessionManager = DefaultDrmSessionManager.Builder()
+    //                     .setUuidAndExoMediaDrmProvider(
+    //                         drmSchemeUuid
+    //                     ) { uuid: UUID? ->
+    //                         try {
+    //                             val mediaDrm = FrameworkMediaDrm.newInstance(uuid!!)
+    //                             // Force L3.
+    //                             mediaDrm.setPropertyString("securityLevel", "L3")
+    //                             return@setUuidAndExoMediaDrmProvider mediaDrm
+    //                         } catch (e: UnsupportedDrmException) {
+    //                             return@setUuidAndExoMediaDrmProvider DummyExoMediaDrm()
+    //                         }
+    //                     }
+    //                     .setMultiSession(false)
+    //                     .build(httpMediaDrmCallback)
+    //             }
+    //         }
+    //     } else if (clearKey != null && clearKey.isNotEmpty()) {
+    //         drmSessionManager = if (Util.SDK_INT < 18) {
+    //             Log.e(TAG, "Protected content not supported on API levels below 18")
+    //             null
+    //         } else {
+    //             DefaultDrmSessionManager.Builder()
+    //                 .setUuidAndExoMediaDrmProvider(
+    //                     C.CLEARKEY_UUID,
+    //                     FrameworkMediaDrm.DEFAULT_PROVIDER
+    //                 ).build(LocalMediaDrmCallback(clearKey.toByteArray()))
+    //         }
+    //     } else {
+    //         drmSessionManager = null
+    //     }
+    //     if (isHTTP(uri)) {
+    //         dataSourceFactory = getDataSourceFactory(userAgent, headers)
+    //         if (useCache && maxCacheSize > 0 && maxCacheFileSize > 0) {
+    //             dataSourceFactory = CacheDataSourceFactory(
+    //                 context,
+    //                 maxCacheSize,
+    //                 maxCacheFileSize,
+    //                 dataSourceFactory
+    //             )
+    //         }
+    //     } else {
+    //         dataSourceFactory = DefaultDataSource.Factory(context)
+    //     }
+    //     val mediaSource = buildMediaSource(uri, dataSourceFactory, formatHint, cacheKey, context)
+    //     if (overriddenDuration != 0L) {
+    //         val clippingMediaSource = ClippingMediaSource(mediaSource, 0, overriddenDuration * 1000)
+    //         exoPlayer?.setMediaSource(clippingMediaSource)
+    //     } else {
+    //         exoPlayer?.setMediaSource(mediaSource)
+    //     }
+    //     exoPlayer?.prepare()
+    //     result.success(null)
+    // }
+   fun setDataSource(
+    context: Context,
+    key: String?,
+    dataSource: String?,
+    formatHint: String?,
+    result: MethodChannel.Result,
+    headers: Map<String, String>?,
+    useCache: Boolean,
+    maxCacheSize: Long,
+    maxCacheFileSize: Long,
+    overriddenDuration: Long,
+    licenseUrl: String?,
+    drmHeaders: Map<String, String>?,
+    cacheKey: String?,
+    clearKey: String?
+) {
+    this.key = key
+    isInitialized = false
+
+    // ---- 本地路径安全处理 ----
+    val rawDataSource = dataSource ?: ""
+    var uri: Uri
+    val isLocalPath = !rawDataSource.contains("://") ||
+            rawDataSource.startsWith("file://") ||
+            rawDataSource.startsWith("file:/")
+
+    if (isLocalPath && rawDataSource.isNotEmpty()) {
+        val realPath = when {
+            rawDataSource.startsWith("file://") -> rawDataSource.removePrefix("file://")
+            rawDataSource.startsWith("file:/") -> "/" + rawDataSource.removePrefix("file:/").trimStart('/')
+            else -> rawDataSource
         }
-        if (isHTTP(uri)) {
-            dataSourceFactory = getDataSourceFactory(userAgent, headers)
-            if (useCache && maxCacheSize > 0 && maxCacheFileSize > 0) {
-                dataSourceFactory = CacheDataSourceFactory(
-                    context,
-                    maxCacheSize,
-                    maxCacheFileSize,
-                    dataSourceFactory
-                )
-            }
-        } else {
-            dataSourceFactory = DefaultDataSource.Factory(context)
-        }
-        val mediaSource = buildMediaSource(uri, dataSourceFactory, formatHint, cacheKey, context)
-        if (overriddenDuration != 0L) {
-            val clippingMediaSource = ClippingMediaSource(mediaSource, 0, overriddenDuration * 1000)
-            exoPlayer?.setMediaSource(clippingMediaSource)
-        } else {
-            exoPlayer?.setMediaSource(mediaSource)
-        }
-        exoPlayer?.prepare()
-        result.success(null)
+        val file = File(realPath)
+        uri = Uri.fromFile(file)
+    } else {
+        uri = Uri.parse(rawDataSource)
     }
 
+    var dataSourceFactory: DataSource.Factory?
+    val userAgent = getUserAgent(headers)
+    if (licenseUrl != null && licenseUrl.isNotEmpty()) {
+        val httpMediaDrmCallback =
+            HttpMediaDrmCallback(licenseUrl, DefaultHttpDataSource.Factory())
+        if (drmHeaders != null) {
+            for ((drmKey, drmValue) in drmHeaders) {
+                httpMediaDrmCallback.setKeyRequestProperty(drmKey, drmValue)
+            }
+        }
+        if (Util.SDK_INT < 18) {
+            Log.e(TAG, "Protected content not supported on API levels below 18")
+            drmSessionManager = null
+        } else {
+            val drmSchemeUuid = Util.getDrmUuid("widevine")
+            if (drmSchemeUuid != null) {
+                drmSessionManager = DefaultDrmSessionManager.Builder()
+                    .setUuidAndExoMediaDrmProvider(
+                        drmSchemeUuid
+                    ) { uuid: UUID? ->
+                        try {
+                            val mediaDrm = FrameworkMediaDrm.newInstance(uuid!!)
+                            // Force L3.
+                            mediaDrm.setPropertyString("securityLevel", "L3")
+                            return@setUuidAndExoMediaDrmProvider mediaDrm
+                        } catch (e: UnsupportedDrmException) {
+                            return@setUuidAndExoMediaDrmProvider DummyExoMediaDrm()
+                        }
+                    }
+                    .setMultiSession(false)
+                    .build(httpMediaDrmCallback)
+            }
+        }
+    } else if (clearKey != null && clearKey.isNotEmpty()) {
+        drmSessionManager = if (Util.SDK_INT < 18) {
+            Log.e(TAG, "Protected content not supported on API levels below 18")
+            null
+        } else {
+            DefaultDrmSessionManager.Builder()
+                .setUuidAndExoMediaDrmProvider(
+                    C.CLEARKEY_UUID,
+                    FrameworkMediaDrm.DEFAULT_PROVIDER
+                ).build(LocalMediaDrmCallback(clearKey.toByteArray()))
+        }
+    } else {
+        drmSessionManager = null
+    }
+    if (isHTTP(uri)) {
+        dataSourceFactory = getDataSourceFactory(userAgent, headers)
+        if (useCache && maxCacheSize > 0 && maxCacheFileSize > 0) {
+            dataSourceFactory = CacheDataSourceFactory(
+                context,
+                maxCacheSize,
+                maxCacheFileSize,
+                dataSourceFactory
+            )
+        }
+    } else {
+        dataSourceFactory = DefaultDataSource.Factory(context)
+    }
+    val mediaSource = buildMediaSource(uri, dataSourceFactory, formatHint, cacheKey, context)
+    if (overriddenDuration != 0L) {
+        val clippingMediaSource = ClippingMediaSource(mediaSource, 0, overriddenDuration * 1000)
+        exoPlayer?.setMediaSource(clippingMediaSource)
+    } else {
+        exoPlayer?.setMediaSource(mediaSource)
+    }
+    exoPlayer?.prepare()
+    result.success(null)
+}
     @androidx.annotation.OptIn(UnstableApi::class)
     fun setupPlayerNotification(
         context: Context, title: String, author: String?,
